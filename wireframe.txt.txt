@@ -1,0 +1,520 @@
+ High-level goals
+Provide a single SaaS platform for distributors and retailers to manage inventory, orders, branches, and finances across multiple stores.
+
+Multi-tenant isolation (each company = tenant) with per-tenant customization (branding, taxes, workflows).
+
+Real-time inventory sync across branches, offline POS support, reliable reconciliation and audit trails.
+
+Rich reporting & analytics: daily sales, inventory valuations, margins, expenses, reorder alerts, supplier performance.
+
+Integrations: POS devices, barcode scanners, payment gateways, SMS/Email, accounting (e.g., QuickBooks / local equivalents), courier APIs.
+
+2 — Key actors & roles
+Platform Super Admin — manages platform-level settings, onboarding, billing, global reports.
+
+Distributor Admin (Tenant Admin) — manages distributor-level catalog, pricing tiers, routes to retailers, central procurement.
+
+Distributor Manager / Staff — creates purchase orders, manages shipments, sets pricing.
+
+Retailer Admin (Tenant Admin) — manages retailer company, branches, staff, settings, billing.
+
+Branch Manager — manages branch stock, staff, returns, daily sales reconciliation for a store.
+
+Cashier / POS Operator — sells at POS, accepts payments, manages quick receipts.
+
+Inventory Clerk — counts stock, processes transfers, receives shipments.
+
+Accountant / Finance — sees expenses, income, generates invoices, GST/VAT returns.
+
+Auditor / Read-only roles — external auditors with restricted read access.
+
+3 — Tenancy / Data isolation model
+Options (choose one based on scale & security):
+
+Single DB, tenant_id column (logical isolation) — good for many small tenants; cheaper. Implement row-level security + strong validation.
+
+Shared DB, separate schema per tenant — clearer separation, moderate complexity.
+
+Separate DB per tenant — best isolation and compliance for large customers; costlier.
+
+Requirements:
+
+Tenant context must be enforced at every data access layer.
+
+Platform Super Admin has cross-tenant views only through audited admin UIs.
+
+Optionally support hybrid: small tenants default to shared DB; enterprise customers on dedicated DB.
+
+4 — Core functional modules
+4.1 Inventory & Catalog
+Product master: SKU, UPC/EAN/GTIN, name, description, category, brand, attributes (size/color), images.
+
+Units of measure, unit conversions.
+
+Pricing model: cost price, distributor price tiers, retailer price tiers, promo prices, multi-currency support.
+
+Inventory types: stocked items, non-stock items, service items.
+
+Batch/lot numbers and expiry dates.
+
+Serial numbers for serialized products.
+
+Inventory valuation methods: FIFO, LIFO, Weighted average.
+
+Stock locations: warehouse (central), branch stores, in-transit, consignment.
+
+Minimum reorder level, reorder quantity (EOQ), safety stock, lead time per SKU.
+
+4.2 Purchases & Suppliers
+Supplier master, contact, lead time, preferred shipping.
+
+Purchase orders (PO) lifecycle: draft → sent → received → partial receive → invoice matched → closed.
+
+GRN (Goods Received Note) with batch/lot assignment and QC check.
+
+Supplier returns & credit notes.
+
+4.3 Sales & Orders
+Sales order, POS checkout, quote/invoice generation.
+
+Multi-branch sales routing, split-fulfilment, backorders.
+
+Channels: in-store POS, B2B orders (web portal/API), mobile sales app for field sales agents.
+
+Sales returns, exchange, credit notes.
+
+Pricing rules/discounts: per-customer discounts, promotional campaigns, volume pricing, time-bound discounts.
+
+Payment methods: cash, card (via payment gateway), mobile money, on-credit (AR terms).
+
+4.4 Transfers & Logistics
+Inter-branch transfers (request → transfer order → receive).
+
+Shipment tracking & manifest for distributor deliveries to retailers.
+
+Route planning for distributors (optional).
+
+Integration with courier APIs for delivery statuses.
+
+4.5 Finance & Accounting
+Sales ledger, purchase ledger, GL integration or export (CSV/OFX).
+
+Expense tracking per branch (rent, utilities, wages).
+
+Multi-tax support (VAT, GST, regional taxes) and tax calculation per invoice.
+
+Invoicing: proforma, final invoice, credit notes.
+
+Payments & reconciliations, bank statement import.
+
+AR (accounts receivable) and collections (aging reports).
+
+Basic profits & losses per branch / tenant.
+
+4.6 Reporting & Analytics
+Standard reports: daily sales (per branch, consolidated), inventory valuation, stock movement, margin reports, expense vs income, cash summary.
+
+Custom report builder & scheduled reports (email / PDF).
+
+Dashboards: KPI tiles (low stock SKUs, top sellers, top customers, receivables due).
+
+Time-series analytics, cohort comparisons (week over week / month over month).
+
+Export: CSV, Excel, PDF.
+
+Audit logs & history (who changed what and when).
+
+Drill-down capabilities: click from a KPI into the underlying transactions.
+
+4.7 Admin & Tenant Management
+Tenant onboarding flow: trial, plan selection, payment setup, tenant admin creation.
+
+Multi-branch creation & role assignment.
+
+Subscription & billing management, usage metrics (seats, transactions, storage).
+
+Tenant-level settings: currency, timezone, tax profiles, financial year, invoice templates, branding/logo.
+
+White-labeling and custom domain support (advanced).
+
+4.8 Notifications & Alerts
+Reorder alerts (email/SMS/push).
+
+Low stock alerts to branch manager & distributor.
+
+Payment due reminders, PO status changes.
+
+Webhooks for external systems (e.g., when invoice generated, stock level changed).
+
+4.9 Integrations
+POS hardware and barcode scanners (USB/HID, keyboard emulation) and mobile camera scanning.
+
+Payment gateways (local & international).
+
+SMS gateway / Email provider.
+
+Accounting software integrations (export or API link).
+
+E-commerce platforms (optional): inventory sync for online sales.
+
+Third-party shipping & courier APIs.
+
+5 — Data model (essential entities — simplified)
+Tenants (tenant_id, name, plan, logo, settings)
+
+Users (user_id, tenant_id, role_id, email, branch_id)
+
+Roles & Permissions (rbac)
+
+Branches (branch_id, tenant_id, address, timezone)
+
+Products (sku_id, tenant_id, sku, name, description, category_id)
+
+ProductVariants (variant_id, sku_id, attributes)
+
+Inventory (inventory_id, sku_id, location_id, qty_on_hand, qty_reserved, batch, serial)
+
+PurchaseOrder (po_id, supplier_id, tenant_id, status, total)
+
+SalesOrder (so_id, customer_id, tenant_id, branch_id, status, total)
+
+Transfers (transfer_id, from_branch_id, to_branch_id, status)
+
+Suppliers, Customers
+
+Transactions (stock movements audit)
+
+Expenses (expense_id, branch_id, category, amount, date)
+
+Payments, Invoices, CreditNotes
+
+Notifications & Webhooks
+
+AuditLog (entity, action, user_id, timestamp, details)
+
+6 — RBAC / Permissions
+Roles examples:
+
+PLATFORM_SUPERADMIN
+
+TENANT_ADMIN
+
+FINANCE_MANAGER
+
+INVENTORY_MANAGER
+
+BRANCH_MANAGER
+
+CASHIER
+
+AUDITOR (read-only)
+Permissions must be fine-grained (can_create_po, can_receive_stock, can_adjust_stock, can_issue_credit_note, view_reports_consolidated, export_data).
+
+7 — Business workflows (sequence examples)
+New tenant onboarding
+
+Signup → tenant created → tenant admin invited → init catalog or import CSV → billing setup → trial begins.
+
+Distributor supplies retailer
+
+Retailer places order (B2B portal or via field sales) → Distributor accepts → Pick & Pack → Dispatch → Receive at retailer → Update stock + invoice generated.
+
+Inter-branch transfer
+
+Branch A raises transfer request → HQ approves → Dispatch from warehouse → Branch B receives → Inventory updated; stock movement logged.
+
+POS sale (offline-capable)
+
+Cashier scans SKU(s) offline → local transaction stored → on connectivity, sync to server, update inventory, print receipt.
+
+8 — Reporting: required reports & KPIs
+Daily Sales Report (per branch / consolidated): gross sales, discounts, returns, net sales, taxes.
+
+Top Sellers (by revenue/quantity) (date range, branch filter).
+
+Inventory Valuation (by costing method): total value, per-warehouse.
+
+Stock Movement Report (in/out) with reasons (Sale, Transfer, Adjustment, Return).
+
+Ageing Stock / Slow-movers report (days in inventory).
+
+Reorder Report: SKUs below reorder level.
+
+Expenses vs Income (periodic).
+
+Gross Margin by SKU / Category / Branch.
+
+Cash Flow snapshot (today, 7d, 30d).
+
+Supplier Performance (on-time %, average lead time).
+
+AR Aging report (30/60/90/120 days).
+
+Daily cashier reconciliation (cash counted vs POS totals).
+
+9 — APIs & Webhooks
+RESTful JSON APIs (or GraphQL) for:
+
+Authentication: /auth/login, /auth/refresh
+
+Tenant management: /tenants, /tenants/{id}/settings
+
+Products: CRUD, bulk import
+
+Inventory: /inventory/sku/{id}/balance, stock movements
+
+Orders: /sales, /purchases, /transfers
+
+Reports: /reports/sales?from=...&to=...
+
+Webhooks: /webhooks (register) + events: order.created, stock.low, invoice.paid
+
+Rate limits per plan; API keys per tenant; scoped tokens per user.
+
+10 — Non-functional requirements (NFRs)
+Scalability: support thousands of tenants, each with multiple branches. Horizontal scaling of stateless services; DB sharding for large tenants.
+
+Availability: 99.9% SLA typical; design for failover and automated backups.
+
+Performance: API latency < 200ms for core read ops; background jobs for heavy aggregates.
+
+Consistency: Strong consistency for stock levels near real-time; use optimistic locking for stock adjustments.
+
+Security: TLS everywhere, encrypted at rest for sensitive fields, RBAC, audit logs, rate limiting, two-factor auth for admin roles.
+
+Multi-region: support tenant data residency requirements (optional).
+
+Observability: metrics, logging, tracing (Prometheus, Grafana, ELK), alerting.
+
+Compliance: GDPR (if EU users), local tax compliance, PCI-DSS for payment flows (or push to 3rd-party gateway so you’re not in scope).
+
+11 — Data consistency & concurrency
+Use atomic stock movement transactions.
+
+Implement optimistic concurrency (version columns) for inventory rows.
+
+For POS offline: record local transactions with UUIDs and sequence numbers; on sync, deduplicate and reconcile via transaction IDs; conflict resolution policy (first come/last accepted with user review).
+
+12 — Notifications & Alerts
+Configurable thresholds: per SKU or category; deliver via email, SMS, push.
+
+Scheduled reports: daily/weekly/monthly sends to selected users.
+
+Audit email on critical events: price changes, user priv escalation, failed payments.
+
+13 — UI/UX considerations
+Multi-tenant admin dashboard with tenant switcher for SuperAdmin.
+
+Clean, responsive dashboards per role (branch manager, accountant).
+
+Mobile-first POS UI for fast cashier workflows (keyboard shortcuts, barcode scanning).
+
+Bulk import wizards (CSV/Excel) with validation and preview.
+
+Guided onboarding flows and data import templates.
+
+Localization: timezone, currency, language (Amharic support if you want Ethiopia customers).
+
+Accessibility: keyboard navigation, contrast.
+
+14 — Integrations & devices
+Barcode scanning: camera-based (mobile) and USB HID support.
+
+Receipt printing: ESC/POS integration and PDF/thermal printing.
+
+Payment gateway integrations (support local options in Ethiopia + Stripe/PayPal internationally).
+
+SMS gateway: Ethio Telecom / regional providers.
+
+Accounting sync: export mapping or direct API sync with accounting systems.
+
+15 — Security & privacy
+Password rules, account lockout, password reset via email.
+
+2FA for privileged users.
+
+Encrypt PII at rest (customer names/contacts).
+
+Audit logs for all financial actions & data exports.
+
+Penetration testing before production.
+
+Backups encrypted; test restore procedure documented.
+
+16 — Observability, backups, and disaster recovery
+Daily DB backups + point-in-time recovery for critical tenants.
+
+Replication across availability zones.
+
+Runbook for recovery & tenant communication templates.
+
+Monitoring: uptimes, job queue depth, background worker errors, failed payments.
+
+17 — Multi-tenant billing & pricing model (example)
+Freemium: small number of SKUs, 1 branch, limited reports.
+
+Standard: monthly fee per tenant + per-branch fee + per-seat fee.
+
+Enterprise: custom pricing (dedicated DB, SLAs, integration services).
+
+Overages: per-API-call / per-transaction pricing if heavy.
+
+18 — Onboarding & support
+Self-serve signup & onboarding checklist: company info, branches, initial product import.
+
+Data import templates & migration tools (CSV, Excel).
+
+Sandbox tenant for testing upgrades/changes.
+
+Help center & in-app chat; success manager for enterprise customers.
+
+19 — Testing strategy
+Unit tests, integration tests for services.
+
+End-to-end tests for critical flows (sales, PO receive, transfer).
+
+Load & stress testing: simulate peak POS loads and large tenant reporting.
+
+Security tests: vulnerability scans & pen tests.
+
+20 — CI/CD & deployment
+Git-based PR workflow; CI runs unit/test suites and linters.
+
+Staged environments: dev → staging → canary → prod.
+
+Blue/green or canary deployment for zero downtime releases.
+
+21 — MVP vs Advanced roadmap
+MVP (core to ship quickly):
+
+Multi-tenant auth & tenant onboarding
+
+Product catalog & SKUs
+
+Multi-branch inventory (view + adjust + transfers)
+
+POS basic (online only)
+
+Sales orders, invoices, receipts
+
+Purchase orders + GRN
+
+Daily sales report, inventory report, low stock alerts
+
+Basic RBAC
+
+CSV import/export
+
+Billing & subscription integration (Stripe)
+
+Phase 2 (near-term):
+
+Offline POS sync, mobile apps
+
+Batch/expiry & serialized inventory
+
+Advanced pricing & promotions engine
+
+Supplier performance & route planning
+
+Accounting integrations (QuickBooks, local)
+
+Webhooks & public API
+
+Scheduled reports & custom reports builder
+
+Phase 3 (advanced/enterprise):
+
+Dedicated DB option, SSO (SAML/OAuth2) for enterprise
+
+White-label & custom domain
+
+ML features: demand forecasting, auto-reorder suggestions
+
+Route optimization & distributor logistics
+
+Advanced analytics (BI dashboards), Power BI integration
+
+22 — Example API endpoints (sample)
+POST /auth/signup
+
+POST /auth/login
+
+GET /tenants/{tenant_id}/branches
+
+POST /tenants/{tenant_id}/products/import
+
+GET /tenants/{tenant_id}/inventory/sku/{sku}/balance
+
+POST /tenants/{tenant_id}/sales (create POS sale)
+
+POST /tenants/{tenant_id}/purchases/{po_id}/receive
+
+POST /webhooks/register
+
+GET /reports/sales?from=2025-08-01&to=2025-08-11&branch=all
+
+23 — Example stock movement (audit) record
+movement_id, tenant_id, sku, from_location, to_location, qty, movement_type (sale, purchase_receive, transfer, adjustment, return), ref_id (order id), user_id, timestamp, batch, reason, comment.
+
+24 — Metrics to track for SaaS business
+MRR, ARR
+
+Churn rate (monthly)
+
+Avg revenue per tenant
+
+Active branches per tenant
+
+Transactions per minute (peak)
+
+Time to sync offline POS queue
+
+Number of support tickets & resolution time
+
+25 — Implementation tech stack suggestions (opinionated)
+Backend: Django or Spring Boot / Node.js (NestJS) — choose team expertise.
+
+API: REST/GraphQL
+
+Auth: JWT + refresh tokens; OAuth2 for SSO.
+
+DB: PostgreSQL (shared DB) — use schemas or separate DBs for large tenants.
+
+Cache: Redis for stock locks, queues.
+
+Background jobs: Celery/Redis, or Sidekiq.
+
+Frontend: React + Tailwind; POS: PWA or React Native.
+
+Cloud: AWS/GCP/Azure — managed RDS, S3 (object storage), Cloud functions for scaling.
+
+CI/CD: GitHub Actions / GitLab CI.
+
+Observability: Prometheus, Grafana, Sentry for errors.
+
+26 — Risks & mitigations
+Inventory inconsistency: use atomic transactions, strong audit logs, reconciliation tools.
+
+Scaling spikes (POS): allow local caching/offline, queue writes, rate limits.
+
+Data privacy & compliance: encrypt, provide tenant data export/removal, opt for dedicated DB for enterprise.
+
+Integration complexity: provide robust webhooks/events and idempotency.
+
+27 — Deliverables you can ask for from a dev team
+Functional spec + workflows (this doc expanded per flow)
+
+ERD (Entity Relationship Diagram)
+
+API spec (OpenAPI/Swagger)
+
+UI mockups for main flows (tenant admin, branch dashboard, POS)
+
+Deployment architecture diagram
+
+Test plan & acceptance criteria (per feature)
+
+Roadmap with milestones (MVP + 2 phases)
+
+Cost & time estimates per milestone
